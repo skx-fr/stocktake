@@ -532,13 +532,24 @@ async function sendRecheck(){
 }
 
 /* ---------- result ---------- */
+function countedList(){
+  const re={}; for(const k of task.result||[]) if(k.final!==null&&k.final!==undefined) (re[k.sku]??={})[k.size]=k.final;
+  const skus=Object.keys(task.skus).sort();
+  let all=0;
+  const rows=skus.map(s=>{
+    const d=task.done[s]||{counts:{}}, c={...d.counts,...re[s]}, n=sum(c); all+=n;
+    const sizes=[...new Set([...task.skus[s].sizes,...Object.keys(c)])].sort(sizeCmp);
+    return `<section class="box label rk"><div class="label-top">${img(s,"pic")}<div><h2>${esc(s)}</h2><p class="muted small">${esc(task.skus[s].descr)}</p>${d.by?`<p class="muted small">Counted by ${esc(d.by)}</p>`:""}</div><div class="total"><b>${n}</b><span class="small muted">counted</span></div></div>
+      <div class="sizes">${sizes.map(z=>`<div class="size${c[z]?" has":""}"><span>Size ${esc(z)}</span><b>${c[z]||0}</b>${re[s]&&z in re[s]?`<span>First: ${d.counts[z]||0}</span>`:""}</div>`).join("")}</div></section>`;}).join("");
+  return `<h2 class="sect">What was counted</h2><p class="muted">${plural(skus.length,"style")}, ${all} in total</p>${rows}`;
+}
 function renderResult(){
   shell("Result", sub(), {back:true});
-  if(task.status==="submitted"){ $("#view").innerHTML=`<div class="box"><h2>Count sent</h2><p style="margin:8px 0 16px">The system is still loading yesterday's stock. Check again in about 15 minutes to see if any size must be counted again.</p><button class="main" data-reopen>Check again</button></div>`; return; }
+  if(task.status==="submitted"){ $("#view").innerHTML=`<div class="box"><h2>Count sent</h2><p style="margin:8px 0 16px">The system is still loading yesterday's stock. Check again in about 15 minutes to see if any size must be counted again.</p><button class="main" data-reopen>Check again</button></div>`+countedList(); return; }
   const res=(task.result||[]).map(r=>({...r,diff:(r.final??r.first)+(r.sold||0)-r.system})), bad=res.filter(r=>r.diff);
   $("#view").innerHTML=`<div class="box"><h2>${bad.length?plural(bad.length,"size")+" still different":"Everything matches"}</h2><p class="muted" style="margin-top:6px">${bad.length?"The office has your count, reasons and photos.":"Thank you, nothing more to do."}</p>
    ${bad.length?`<div class="scrollx"><table><tr><th>Style</th><th class="r">Count</th><th class="r">System</th><th class="r">Diff</th></tr>${bad.map(r=>`<tr><td style="white-space:nowrap">${esc(r.sku)}<br><span class="small muted">Size ${esc(r.size)}</span></td><td class="r">${r.final??r.first}${r.sold?`<br><span class="small muted">+${r.sold} sold</span>`:""}</td><td class="r">${r.system}</td><td class="r"><b>${r.diff>0?"+":""}${r.diff}</b></td></tr>`).join("")}</table></div>`:""}
-   ${practice?`<button class="main" style="margin-top:16px" data-restart>Practice again</button>`:""}</div>`;
+   ${practice?`<button class="main" style="margin-top:16px" data-restart>Practice again</button>`:""}</div>`+countedList();
 }
 
 /* ---------- scanner, typing, camera ---------- */
