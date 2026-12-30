@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Stock Take</title>
+<style>
+:root{
+  --ink:#12233d; --soft:#5a6a80; --line:#cfd7e2; --floor:#e8edf3; --card:#fff;
+  --blue:#1550b8; --blue-soft:#e3ecfb; --hit:#ffd83d; --ok:#0d7450; --ok-soft:#dff3ea;
+  --bad:#b3261e; --bad-soft:#fde6e3;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--floor);color:var(--ink);font:16px/1.45 "Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;min-height:46px;padding:0 16px;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--blue);border-color:var(--blue);color:#fff}
+button.wide{width:100%;min-height:54px;font-size:18px}
+button.link{border:0;background:none;color:var(--blue);padding:0 6px}
+button.danger{color:var(--bad)}
+:focus-visible{outline:3px solid #7aa7f0;outline-offset:2px}
+input,select{border:1px solid #9aa8ba;border-radius:6px;min-height:46px;padding:0 12px;background:#fff;width:100%}
+label{display:block;font-weight:600;margin:14px 0 5px}
+h1,h2,p{margin:0}
+.wrap{max-width:1080px;margin:0 auto;padding:16px 16px 120px}
+header{background:var(--ink);color:#fff}
+header>div{max-width:1080px;margin:0 auto;padding:8px 16px;display:flex;align-items:center;gap:12px;min-height:56px}
+header h1{font-size:19px;font-weight:700;flex:1;min-width:0}
+header h1 small{display:block;font-size:13px;font-weight:400;color:#c3cede}
+header button{background:none;border-color:#51637f;color:#fff;min-height:40px;padding:0 12px}
+.practice{background:var(--hit);text-align:center;padding:6px 16px;font-weight:600;font-size:14px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px}
+.muted{color:var(--soft)}
+.small{font-size:14px}
+.err{color:var(--bad);font-weight:600;margin-top:12px}
+
+/* login */
+.login{max-width:420px;margin:24px auto}
+.login h2{font-size:24px}
+.stores{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.stores button{padding:0;font-size:18px}
+.stores button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+/* tasks */
+.task{display:flex;align-items:center;gap:16px;margin-top:10px}
+.task>div{flex:1;min-width:0}
+.task h2{font-size:18px}
+.bar{height:6px;background:var(--floor);border-radius:3px;margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok)}
+.sect{font-size:17px;margin:26px 0 0}
+
+/* scan strip */
+.scan{position:sticky;top:0;z-index:5;background:var(--floor);padding:10px 0 10px}
+.scanrow{display:flex;gap:8px}
+.scanrow input{font-size:18px;min-height:50px;border-width:2px;border-color:var(--blue)}
+.scanrow button{min-height:50px;flex:none;padding:0 14px}
+.last{margin-top:8px;border-radius:6px;padding:10px 14px;font-weight:700;font-size:18px;background:#fff;border:1px solid var(--line);min-height:48px;display:flex;align-items:center;gap:10px}
+.last.ok{background:var(--ok-soft);border-color:#9fd6bf;color:#07523a}
+.last.bad{background:var(--bad-soft);border-color:#eeb1ab;color:var(--bad)}
+video{width:100%;max-height:240px;object-fit:cover;border-radius:6px;margin-top:8px;background:#000}
+
+.cols{display:grid;gap:14px}
+@media(min-width:860px){.cols{grid-template-columns:minmax(0,1fr) 360px;align-items:start}}
+
+/* the current style: laid out like the end label of a shoe box */
+.label{padding:0;overflow:hidden}
+.label-top{display:flex;gap:16px;padding:16px;align-items:center;border-bottom:2px solid var(--ink)}
+.pic{width:104px;height:104px;flex:none;object-fit:contain;background:#fff}
+.label-top h2{font-size:26px;line-height:1.15;letter-spacing:-.01em;white-space:nowrap}
+@media(max-width:480px){.label-top{gap:12px;padding:14px 12px}.label-top h2{font-size:21px}.pic{width:76px;height:76px}}
+.total{margin-left:auto;text-align:right;flex:none}
+.total b{display:block;font-size:40px;line-height:1;font-variant-numeric:tabular-nums}
+.sizes{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
+.size{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 10px 10px;text-align:center;margin:0 -1px -1px 0}
+.size span{font-size:14px;color:var(--soft)}
+.size b{display:block;font-size:30px;line-height:1.15;font-variant-numeric:tabular-nums;color:#a9b4c2}
+.size.has b{color:var(--ink)}
+.size.hit{background:var(--hit)}
+.pm{display:flex;gap:6px;margin-top:6px}
+.pm button{flex:1;min-height:40px;padding:0;font-size:20px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px}
+.acts .main{flex:1 1 100%;min-height:54px;font-size:18px}
+.acts button{flex:1 1 auto}
+
+.list{list-style:none;margin:0;padding:0}
+.list button{display:flex;width:100%;align-items:center;gap:10px;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;min-height:56px;font-weight:600;background:#fff}
+.list li:last-child button{border-bottom:0}
+.list button[aria-current=true]{background:var(--blue-soft)}
+.list img{width:42px;height:42px;object-fit:contain;flex:none}
+.list .n{margin-left:auto;font-variant-numeric:tabular-nums;font-size:18px}
+.list .state{font-size:13px;font-weight:400;color:var(--soft);display:block}
+.list .done .state{color:var(--ok);font-weight:600}
+.foot{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:6}
+.foot>div{max-width:1048px;margin:0 auto;display:flex;align-items:center;gap:14px}
+.foot p{flex:1;font-weight:600}
+.foot button{min-height:52px;font-size:17px}
+
+/* recheck */
+.rk{margin-top:14px}
+.rk .label-top{border-bottom-width:1px;border-bottom-color:var(--line);padding:12px 16px}
+.rk .pic{width:72px;height:72px}
+.rk .label-top h2{font-size:20px}
+.line{padding:14px 16px;border-bottom:1px solid var(--line)}
+.line:last-child{border-bottom:0}
+.line.hit{background:#fff7d1}
+.line.full{box-shadow:inset 5px 0 0 var(--ok)}
+.line h3{margin:0;font-size:18px;display:flex;justify-content:space-between;gap:10px}
+.grid{display:grid;gap:0 14px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.step{display:flex;gap:6px}
+.step button{width:50px;padding:0;font-size:22px;flex:none}
+.step input{text-align:center;font-size:20px;font-weight:700}
+.photos{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.photos img{width:64px;height:64px;object-fit:cover;border-radius:5px;border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line)}
+th{font-size:14px;color:var(--soft)}
+td.r,th.r{text-align:right}
+.scrollx{overflow-x:auto}
+dialog{border:0;border-radius:10px;padding:22px;max-width:420px;width:calc(100% - 32px);color:var(--ink)}
+dialog::backdrop{background:rgba(18,35,61,.55)}
+dialog h2{font-size:20px;margin-bottom:8px}
+dialog .row{display:flex;gap:10px;margin-top:20px}
+dialog .row button{flex:1}
+.codes{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 18px;margin-top:10px;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:no-preference){.size.hit,.line.hit{transition:background .15s}}
+</style>
+</head>
+<body>
+<div id="practice" class="practice" hidden>Practice mode. Nothing is sent.</div>
+<header><div>
+  <button id="back" hidden>Back</button>
+  <h1 id="title">Stock Take</h1>
+  <button id="logout" hidden>Log out</button>
+</div></header>
+<main class="wrap">
+  <section id="scan" class="scan" hidden>
+    <div class="scanrow">
+      <input id="code" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Barcode" placeholder="Scan a box">
+      <button id="keys" type="button">Type</button>
+      <button id="cam" type="button" hidden>Camera</button>
+    </div>
+    <video id="video" playsinline muted hidden></video>
+    <div id="last" class="last" role="status" aria-live="polite">Ready to scan</div>
+  </section>
+  <div id="view"></div>
+</main>
+<div id="foot" class="foot" hidden><div><p id="footmsg"></p><button id="footbtn" class="main"></button></div></div>
+<dialog id="dlg"><h2></h2><p></p><div class="row"><button value="no"></button><button value="yes" class="main"></button></div></dialog>
+
+<script src="config.js"></script>
+<script>
+"use strict";
+const PHOTO_BASE = "https://skx-fr.github.io/FR/photos/";
+const STORES = ["K2","K3","K4","K7"];
+const KIND = {receiving:"Receiving check", random:"Random check", manual:"Special check"};
+const REASONS = ["Counted wrong the first time","Sold today","Transfer in or out not updated","Received but not in system","Cannot find the box","Damaged or on hold","Other"];
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
+  del(k){ try { localStorage.removeItem(k); } catch {} }
+};
+const CFG = window.ST_CONFIG || {url:"", key:""};
+const fmtDate = d => d ? new Date(d + "T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}) : "";
+const normCode = c => String(c).trim().replace(/^0+/,"");
+const ORDER = ["XXS","XS","S","SM","M","ML","L","LXL","XL","XXL","2XL","XXXL","3XL","4XL","ONE","F"];
+const sizeCmp = (a,b) => {
+  const x=parseFloat(a), y=parseFloat(b), nx=!isNaN(x), ny=!isNaN(y);
+  if(nx&&ny) return x-y; if(nx) return -1; if(ny) return 1;
+  const i=ORDER.indexOf(a), j=ORDER.indexOf(b);
+  return (i<0?99:i)-(j<0?99:j) || a.localeCompare(b);
+};
+const plural = (n,w) => n + " " + w + (n===1?"":"s");
+
+/* ---------- server ---------- */
+class Offline extends Error {}
+const live = {
+  auth: store.get("st_auth"),
+  async raw(path, opt={}, withUser=true){
+    const h = {apikey: CFG.key, ...(opt.headers||{})};
+    if(withUser && this.auth) h.Authorization = "Bearer " + this.auth.access_token;
+    try { return await fetch(CFG.url + path, {...opt, headers:h}); }
+    catch { throw new Offline("offline"); }
+  },
+  async token(grant, body){
+    const r = await this.raw("/auth/v1/token?grant_type=" + grant,
+      {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)}, false);
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok){
+      if(r.status>=500) throw new Offline("server");
+      const e = new Error(j.error_code || j.error || j.msg || j.message || "login"); e.status = r.status; throw e;
+    }
+    this.auth = {access_token:j.access_token, refresh_token:j.refresh_token};
+    store.set("st_auth", this.auth);
+  },
+  refreshing:null,
+  async call(path, opt){
+    let r = await this.raw(path, opt);
+    if(r.status===401 || r.status===403){
+      const latest = store.get("st_auth");           // another tab may have refreshed already
+      if(latest && latest.access_token !== this.auth?.access_token) this.auth = latest;
+      else {
+        this.refreshing ??= this.token("refresh_token",{refresh_token:this.auth?.refresh_token}).finally(()=>this.refreshing=null);
+        try { await this.refreshing; }
+        catch(e){ if(e instanceof Offline) throw e; throw new Error("LOGIN"); }
+      }
+      r = await this.raw(path, opt);
+    }
+    if(r.status===540 || r.status>=500) throw new Offline("server");
+    if(!r.ok){ const j = await r.json().catch(()=>({})); throw new Error(j.message || j.error || "HTTP " + r.status); }
+    const t = await r.text(); return t ? JSON.parse(t) : null;
+  },
+  rpc(name, args={}){ return this.call("/rest/v1/rpc/" + name,
+    {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(args)}); },
+  login(s,pw){ return this.token("password",{email:s.toLowerCase()+"@stocktake.app", password:pw}); },
+  list(){ return this.rpc("st_list"); },
+  open(id){ return this.rpc("st_open",{p_id:id}); },
+  saveSku(id,sku,counts,log,by){ return this.rpc("st_save_sku",{p_id:id,p_sku:sku,p_counts:counts,p_log:log,p_by:by}); },
+  submit(id,unlisted,by){ return this.rpc("st_submit",{p_id:id,p_unlisted:unlisted,p_by:by}); },
+  async photo(id,sku,size,blob){
+    const safe = (sku+"_"+size).replace(/[^A-Za-z0-9_-]/g,"_");
+    const path = `${me.store}/${id}/${safe}_${Date.now()}.jpg`;
+    await this.call("/storage/v1/object/variance-photos/" + path, {method:"POST", headers:{"Content-Type":"image/jpeg"}, body:blob});
+    await this.rpc("st_add_photo",{p_id:id,p_sku:sku,p_size:size,p_path:path});
+  },
+  recheck(id,lines,by){ return this.rpc("st_submit_recheck",{p_id:id,p_lines:lines,p_by:by}); }
+};
+
+/* ---------- practice mode: same steps, made-up numbers, nothing sent ---------- */
+const demo = (() => {
+  const S = [{"sku": "104512-BKW", "descr": "WOMEN SPORT ACTIVE - BLACK WHITE", "photo": true, "sizes": [["5", "198376898120", 1], ["6", "198376898144", 2], ["7", "198376898168", 3], ["8", "198376898182", 2], ["9", "198376898205", 1], ["10", "198376898229", 0]]}, {"sku": "220553-BLK", "descr": "MEN PERFORMANCE - BLACK", "photo": true, "sizes": [["7", "199025819466", 1], ["8", "199025819480", 2], ["9", "199025819503", 3], ["10", "199025819527", 2], ["11", "199025819541", 1], ["12", "199025819565", 0]]}, {"sku": "243160-CHAR", "descr": "MEN FOAMIES - CHARCOAL", "photo": true, "sizes": [["7", "195969563656", 1], ["8", "195969563663", 2], ["9", "195969563670", 3], ["10", "195969563694", 2], ["11", "195969563717", 1], ["12", "195969563731", 0]]}];
+  let st, done, counts, rk, photos;
+  const reset = () => { st="open"; done={}; counts={}; rk=[]; photos={}; };
+  reset();
+  const items = S.flatMap(s => s.sizes.map(z => [s.sku,z[0],s.descr,s.photo]));
+  const qty = (sku,size) => { const x=S.find(s=>s.sku===sku).sizes.find(z=>z[0]===size); return x?x[2]:0; };
+  const d = new Date(); const today = new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+  const head = () => ({id:"practice",store:"K2",kind:"random",count_date:today,status:st});
+  return {
+    S, reset,
+    async list(){ return [{...head(),skus:S.length,done:Object.keys(done).length,recheck:rk.length}]; },
+    async open(){
+      const r={...head(),items,barcodes:S.flatMap(s=>s.sizes.map(z=>[z[1],s.sku,z[0]])),done};
+      if(st==="recheck") r.recheck=rk.map(k=>({sku:k.sku,size:k.size,first:k.first,photos:photos[k.sku+"|"+k.size]||0}));
+      if(st==="done") r.result=rk.map(k=>({...k,system:qty(k.sku,k.size)}));
+      return structuredClone(r);
+    },
+    async saveSku(id,sku,c,l,by){ done[sku]={by,counts:c}; counts[sku]=c; },
+    async submit(){
+      rk=[];
+      for(const [sku,size] of items){ const n=counts[sku]?.[size]||0; if(n!==qty(sku,size)) rk.push({sku,size,first:n}); }
+      return st = rk.length?"recheck":"done";
+    },
+    async photo(id,sku,size){ const k=sku+"|"+size; photos[k]=(photos[k]||0)+1; },
+    async recheck(id,lines){ for(const l of lines){ const k=rk.find(k=>k.sku===l.sku&&k.size===l.size); Object.assign(k,{final:l.recount,sold:l.sold,reason:l.reason}); } st="done"; }
+  };
+})();
+
+/* ---------- state ---------- */
+let api = live, me = store.get("st_me") || {store:"",name:""}, practice = false;
+let page = "login", task = null, draft = null, codes = null, cur = null, noBarcode = false, hit = null, hitTimer = 0, busy = false;
+const dkey = () => "st_draft_" + task.id;
+const saveDraft = () => { if(!practice && !store.set(dkey(), draft)) say("This phone's storage is full. Do not close this page before sending.", false); };
+
+/* ---------- sound ---------- */
+let ac;
+function beep(ok){
+  try{
+    ac ??= new (window.AudioContext||window.webkitAudioContext)(); if(ac.state==="suspended") ac.resume();
+    const tone=(f,t,d)=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.type=ok?"sine":"square";g.gain.value=ok?.25:.18;o.connect(g).connect(ac.destination);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+d);};
+    ok ? tone(1300,0,.08) : (tone(220,0,.16), tone(180,.2,.22));
+  }catch{}
+  try{ navigator.vibrate?.(ok?40:[120,60,120]); }catch{}
+}
+function say(msg, ok){ const el=$("#last"); el.textContent=msg; el.className="last "+(ok===true?"ok":ok===false?"bad":""); }
+
+function ask(title, text, yes, no="Go back"){
+  const d=$("#dlg"); d.querySelector("h2").textContent=title; d.querySelector("p").textContent=text;
+  const [n,y]=d.querySelectorAll("button"); y.textContent=yes; n.textContent=no; n.hidden=!no;
+  return new Promise(res=>{
+    const end=v=>{ d.close(); y.onclick=n.onclick=d.oncancel=null; res(v); focusScan(); };
+    y.onclick=()=>end(true); n.onclick=()=>end(false); d.oncancel=e=>{e.preventDefault();end(false);};
+    d.showModal(); (no?n:y).focus();
+  });
+}
+function explain(e){
+  if(e instanceof Offline) return "No connection to the server. Your count is saved on this device. Check the internet and try again.";
+  const m=String(e.message||e);
+  if(m==="LOGIN") return "Please log in again. Your count is still saved on this device.";
+  if(m.startsWith("WRONG_STATUS")) return "This check was already sent from another device. Go back and open it again.";
+  if(m.startsWith("NOT_ALL_DONE")) return "Some styles are not marked Done yet.";
+  if(m.startsWith("PHOTO_MISSING")) return "Some sizes still need a photo.";
+  if(m.startsWith("INCOMPLETE")) return "Some sizes still need a count or a reason.";
+  if(m.startsWith("NOT_FOUND")) return "This check was removed or replaced. Go back and open the new one.";
+  return "Something went wrong: " + m;
+}
+
+/* ---------- pages ---------- */
+function shell(title, sub, {back=false,out=false,scan=false,foot=false}={}){
+  $("#title").innerHTML = esc(title) + (sub?`<small>${esc(sub)}</small>`:"");
+  $("#back").hidden=!back; $("#logout").hidden=!out; $("#scan").hidden=!scan; $("#foot").hidden=!foot;
+  $("#practice").hidden=!practice;
+  if(!scan) stopCam();
+}
+const img = (sku,cls="") => `<img class="${cls}" src="${PHOTO_BASE+encodeURIComponent(sku)}.jpg" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+
+function showLogin(err=""){
+  page="login"; task=null; shell("Stock Take");
+  const q=(new URLSearchParams(location.search).get("store")||"").toUpperCase();
+  let pick = STORES.includes(q)?q:(me.store||"");
+  $("#view").innerHTML=`<form class="box login"><h2>Log in</h2>
+    <label id="sl">Store</label><div class="stores" role="group" aria-labelledby="sl">${STORES.map(s=>`<button type="button" data-s="${s}" aria-pressed="${s===pick}">${s}</button>`).join("")}</div>
+    <label for="nm">Your name</label><input id="nm" autocomplete="name" value="${esc(me.name)}">
+    <label for="pw">Store password</label><input id="pw" type="password" autocomplete="current-password">
+    <p class="err" role="alert">${esc(err)}</p>
+    <button class="main wide" style="margin-top:14px">Log in</button>
+    <p style="margin-top:16px;text-align:center"><button type="button" class="link" id="prac">Try practice mode</button></p></form>`;
+  const f=$("form");
+  f.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{pick=b.dataset.s;f.querySelectorAll("[data-s]").forEach(x=>x.setAttribute("aria-pressed",x===b));});
+  $("#prac").onclick=()=>{ practice=true; api=demo; demo.reset(); me={...me,store:"K2",name:$("#nm").value.trim()||"Practice"}; showHome(); };
+  f.onsubmit=async e=>{
+    e.preventDefault(); const er=f.querySelector(".err"), name=$("#nm").value.trim(), pw=$("#pw").value;
+    if(!pick) return er.textContent="Choose your store.";
+    if(!name) return er.textContent="Write your name.";
+    if(!CFG.key) return er.textContent="This page is not set up yet (config.js has no key). Practice mode works.";
+    const b=f.querySelector(".main"); b.disabled=true; er.textContent="";
+    try{ await live.login(pick,pw); me={store:pick,name}; store.set("st_me",me); showHome(); }
+    catch(x){ er.textContent = x instanceof Offline ? "No connection to the server. Check the internet and try again."
+      : /invalid_credentials|invalid_grant|Invalid login/i.test(x.message) ? "Wrong password for "+pick+"." : "Cannot log in: "+x.message; }
+    b.disabled=false;
+  };
+}
+
+async function showHome(){
+  page="home"; task=null; shell("Stock Take "+me.store, me.name, {out:true});
+  $("#view").innerHTML=`<p class="muted">Loading…</p>`;
+  let list, note="";
+  try{ list=await api.list(); if(!practice) store.set("st_list",list); }
+  catch(e){ if(e.message==="LOGIN") return showLogin(explain(e)); list=store.get("st_list")||[]; note=explain(e); }
+  if(page!=="home") return;
+  const act=list.filter(t=>t.status!=="done"), old=list.filter(t=>t.status==="done");
+  const card=t=>{
+    const [txt,btn]={open:[`${t.done} of ${plural(t.skus,"style")} done`,t.done?"Continue":"Start"],
+      submitted:["Count sent. Waiting for the system to check it","Open"],
+      recheck:[plural(t.recheck,"size")+" to count again","Count again"],
+      done:[t.recheck?"Sent":"Everything matched","View"]}[t.status];
+    return `<div class="box task"><div><h2>${esc(t.store!==me.store?t.store+" ":"")}${KIND[t.kind]||"Check"}, ${fmtDate(t.count_date)}</h2>
+      <p class="muted">${txt}</p>${t.status==="open"?`<div class="bar"><i style="width:${t.skus?t.done/t.skus*100:0}%"></i></div>`:""}</div>
+      <button class="${t.status==="done"||t.status==="submitted"?"":"main"}" data-open="${esc(t.id)}">${btn}</button></div>`;};
+  $("#view").innerHTML=(note?`<p class="err">${esc(note)}</p>`:"")+
+    (act.length?act.map(card).join(""):`<div class="box"><h2 style="font-size:20px">No check to do now</h2><p class="muted" style="margin:6px 0 14px">When a new one is ready it will show here.</p><button data-refresh>Refresh</button></div>`)+
+    (old.length?`<h2 class="sect">Finished</h2>`+old.map(card).join(""):"")+
+    (practice?`<div class="box" style="margin-top:22px"><h2 style="font-size:18px">Barcodes for practice</h2><p class="muted small">Scan the real box if you have it, or type a number below.</p>${demo.S.map(s=>`<h3 style="margin:14px 0 0;font-size:16px">${s.sku}</h3><div class="codes">${s.sizes.map(z=>`<span>${z[1]} (size ${z[0]})</span>`).join("")}</div>`).join("")}</div>`:"");
+}
+
+async function openTask(id){
+  $("#view").innerHTML=`<p class="muted">Loading…</p>`;
+  try{ task=await api.open(id); if(!practice) store.set("st_task_"+id,task); }
+  catch(e){
+    if(e.message==="LOGIN") return showLogin(explain(e));
+    task=store.get("st_task_"+id);
+    if(!(e instanceof Offline) || !task){ await ask("Cannot open this check",explain(e),"OK",""); return showHome(); }
+  }
+  task.skus={};
+  for(const [sku,size,descr,photo] of task.items){ (task.skus[sku]??={descr,photo,sizes:new Set()}).sizes.add(size); }
+  codes=new Map(); for(const [b,sku,size] of task.barcodes) codes.set(normCode(b),[sku,size]);
+  draft=(!practice && store.get(dkey())) || {sku:{},unlisted:{},rk:{}};
+  if(task.status==="open"){
+    // styles finished on another device
+    for(const [sku,d] of Object.entries(task.done)){
+      const m=draft.sku[sku];
+      if(!m || (m.done && m.synced)) draft.sku[sku]={log:m?.log||[],base:d.counts,by:d.by,done:true,synced:true};
+    }
+    // finished here but cleared on the server (reopened)
+    for(const [sku,m] of Object.entries(draft.sku)) if(m.done && m.synced && !task.done[sku]) m.synced=false;
+    noBarcode=false; hit=null;
+    cur=Object.keys(task.skus).sort().find(s=>!draft.sku[s]?.done)||null;
+    say("Ready to scan"); page="count"; renderCount(); flush();
+  } else if(task.status==="recheck"){ say("Scan a box to count that size again"); page="recheck"; renderRecheck(); }
+  else { page="result"; renderResult(); }
+  window.scrollTo(0,0); focusScan();
+}
+
+/* ---------- counting ---------- */
+const entry = sku => draft.sku[sku] ??= {log:[],done:false,synced:false};
+function countsOf(sku){
+  const m=draft.sku[sku]; if(!m) return {};
+  if(m.base) return m.base;
+  const c={}; for(const [,z] of m.log) c[z]=(c[z]||0)+1; return c;
+}
+const sum = o => Object.values(o).reduce((a,b)=>a+b,0);
+const sub = () => (task.store!==me.store?task.store+", ":"") + (KIND[task.kind]||"") + ", " + fmtDate(task.count_date);
+
+function renderCount(){
+  const all=Object.keys(task.skus).sort(), left=all.filter(s=>!draft.sku[s]?.done), fin=all.filter(s=>draft.sku[s]?.done);
+  const wait=fin.filter(s=>!draft.sku[s].synced).length;
+  shell("Count stock", sub(), {back:true,scan:true,foot:true});
+  let h="";
+  if(cur){
+    const t=task.skus[cur], c=countsOf(cur), dn=draft.sku[cur]?.done;
+    const sizes=[...new Set([...t.sizes,...Object.keys(c)])].sort(sizeCmp);
+    h=`<section class="box label"><div class="label-top">${img(cur,"pic")}<div><h2>${esc(cur)}</h2><p class="muted small">${esc(t.descr)}</p></div><div class="total"><b>${sum(c)}</b><span class="small muted">counted</span></div></div>
+      <div class="sizes">${sizes.map(z=>`<div class="size${c[z]?" has":""}${hit===cur+"|"+z?" hit":""}"><span>Size ${esc(z)}</span><b>${c[z]||0}</b>${noBarcode&&!dn?`<div class="pm"><button data-minus="${esc(z)}" aria-label="Remove one, size ${esc(z)}">−</button><button data-plus="${esc(z)}" aria-label="Add one, size ${esc(z)}">+</button></div>`:""}</div>`).join("")}</div>
+      <div class="acts">${dn?`<button data-again>Count this style again</button>`:
+        `<button class="main" data-done>Done with this style</button><button data-undo ${draft.sku[cur]?.log.length?"":"disabled"}>Undo last scan</button><button data-nobar aria-pressed="${noBarcode}">${noBarcode?"Hide + and −":"Box has no barcode"}</button>`}</div></section>`;
+  } else h=`<section class="box"><h2 style="font-size:20px">All styles are done</h2><p class="muted" style="margin-top:6px">Send the count with the button below. To change a style, tap it in the list.</p></section>`;
+  const row=s=>{const m=draft.sku[s],n=sum(countsOf(s));return `<li><button class="${m?.done?"done":""}" data-sku="${esc(s)}" aria-current="${s===cur}">${img(s)}<span>${esc(s)}<span class="state">${m?.done?(m.synced?"Done"+(m.by&&m.by!==me.name?" by "+esc(m.by):""):"Done, waiting for internet"):m?.log.length?"Counting":"Not counted yet"}</span></span><span class="n">${m?.done||n?n:""}</span></button></li>`;};
+  $("#view").innerHTML=`<div class="cols"><div>${h}</div><section class="box" style="padding:0;overflow:hidden"><ul class="list">${left.map(row).join("")}${fin.map(row).join("")}</ul></section></div>`;
+  $("#footmsg").textContent = left.length?plural(left.length,"style")+" left": wait?plural(wait,"style")+" waiting for internet":"All "+all.length+" styles done";
+  const b=$("#footbtn"); b.textContent="Send count"; b.disabled=busy||left.length>0;
+}
+function flash(k){ hit=k; clearTimeout(hitTimer); hitTimer=setTimeout(()=>{hit=null; document.querySelectorAll(".hit").forEach(e=>e.classList.remove("hit"));},1200); }
+
+function onCode(raw, src){
+  raw=raw.trim(); if(!raw) return;
+  const f=codes?.get(normCode(raw));
+  if(page==="count") return countCode(raw,f,src);
+  if(page==="recheck") return recheckCode(raw,f,src);
+}
+function countCode(raw,f,src){
+  if(!f){
+    if(/^\d{8,14}$/.test(raw)){ draft.unlisted[raw]=(draft.unlisted[raw]||0)+1; saveDraft(); }
+    beep(false); return say(raw+" is not in this check. Put it aside, no need to count it.",false);
+  }
+  const [sku,size]=f;
+  if(draft.sku[sku]?.done){ cur=sku; renderCount(); beep(false); return say(sku+" is already Done. Tap “Count this style again” to change it.",false); }
+  const jumped=cur!==sku; cur=sku;
+  entry(sku).log.push([Date.now(),size,src]); saveDraft(); flash(sku+"|"+size); renderCount(); beep(true);
+  say(`${sku}, size ${size}: ${countsOf(sku)[size]}${jumped?" (changed style)":""}`,true);
+}
+async function finishSku(){
+  const sku=cur, n=sum(countsOf(sku));
+  if(!n && !await ask("No stock of "+sku+"?","Nothing was scanned. Every size will be recorded as 0.","Yes, none in store")) return;
+  const m=entry(sku); m.done=true; m.synced=false; m.by=me.name; noBarcode=false; saveDraft();
+  cur=Object.keys(task.skus).sort().find(s=>!draft.sku[s]?.done)||null;
+  say(sku+" done: "+n,true); renderCount(); flush();
+  if(innerWidth<860) scrollTo(0,0);
+}
+let flushing=false;
+async function flush(){
+  if(flushing||page!=="count"||!task) return; flushing=true;
+  const id=task.id, d=draft;
+  try{
+    for(const [sku,m] of Object.entries(d.sku)){
+      if(!m.done||m.synced||!task?.skus[sku]) continue;
+      const before=m.log.length;
+      await api.saveSku(id,sku,countsOf(sku),m.log,m.by||me.name);
+      if(m.done&&m.log.length===before) m.synced=true;
+      if(task?.id===id) saveDraft();
+    }
+  }catch(e){
+    if(!(e instanceof Offline)&&task?.id===id){ flushing=false; if(e.message==="LOGIN") return showLogin(explain(e)); say(explain(e),false); return; }
+  }
+  flushing=false; if(page==="count"&&task?.id===id&&!busy) renderCount();
+}
+addEventListener("online",flush); setInterval(()=>{ if(page==="count"&&Object.values(draft?.sku||{}).some(m=>m.done&&!m.synced)) flush(); },15000);
+
+async function sendCount(){
+  if(!await ask("Send this count?","You cannot change it after sending.","Send count")) return;
+  busy=true; $("#footbtn").disabled=true;
+  while(flushing) await new Promise(r=>setTimeout(r,100));
+  await flush();
+  const id=task.id;
+  try{
+    if(Object.values(draft.sku).some(m=>m.done&&!m.synced)) throw new Offline("x");
+    await api.submit(id,draft.unlisted,me.name); store.del(dkey()); busy=false; await openTask(id);
+  }catch(e){ busy=false; renderCount(); beep(false); say(explain(e),false); if(e.message==="LOGIN") showLogin(explain(e)); }
+}
+
+/* ---------- count again ---------- */
+const rkOf = k => draft.rk[k.sku+"|"+k.size] ??= {n:null,scans:0,sold:0,reason:"",note:"",thumbs:0};
+const needPhoto = (k,r) => task.skus[k.sku]?.photo && r.n>0 && !(k.photos+r.thumbs);
+const rkFull = k => { const r=rkOf(k); return r.n!==null && r.reason && (r.reason!=="Other"||r.note.trim()) && !needPhoto(k,r); };
+const thumbs = {};
+function renderRecheck(){
+  shell("Count again", sub(), {back:true,scan:true,foot:true});
+  const by={}; for(const k of task.recheck) (by[k.sku]??=[]).push(k);
+  $("#view").innerHTML=`<p>These sizes do not match the system. Count <b>all</b> boxes of each size again, in the store and in the back room.</p>`+
+  Object.keys(by).sort().map(sku=>`<section class="box label rk"><div class="label-top">${img(sku,"pic")}<div><h2>${esc(sku)}</h2><p class="muted small">${esc(task.skus[sku]?.descr)}</p></div></div>
+   ${by[sku].sort((a,b)=>sizeCmp(a.size,b.size)).map(k=>{const r=rkOf(k),id=esc(sku+"|"+k.size),u=id.replace(/[^A-Za-z0-9]/g,"_");
+    return `<div class="line${hit===sku+"|"+k.size?" hit":""}${rkFull(k)?" full":""}" data-line="${id}"><h3><span>Size ${esc(k.size)}</span><span class="muted small">First count: ${k.first}</span></h3>
+     <div class="grid"><div><label for="n${u}">Count now</label><div class="step"><button data-rk="-1" aria-label="One less">−</button><input id="n${u}" data-f="n" inputmode="numeric" value="${r.n??""}" placeholder="Scan"><button data-rk="1" aria-label="One more">+</button></div></div>
+     <div><label for="s${u}">Sold today</label><input id="s${u}" data-f="sold" inputmode="numeric" value="${r.sold||""}" placeholder="0"></div>
+     <div><label for="r${u}">Reason</label><select id="r${u}" data-f="reason"><option value="">Choose</option>${REASONS.map(x=>`<option${x===r.reason?" selected":""}>${x}</option>`).join("")}</select></div></div>
+     <label for="t${u}">Note${r.reason==="Other"?"":" (optional)"}</label><input id="t${u}" data-f="note" value="${esc(r.note)}">
+     ${task.skus[sku]?.photo?`<div class="photos"><button data-photo>${k.photos+r.thumbs?"Add another photo":"Take photo"}</button>${(thumbs[task.id+sku+"|"+k.size]||[]).map(s=>`<img src="${s}" alt="Photo taken">`).join("")}<span class="small ${needPhoto(k,r)?"err":"muted"}" style="margin:0">${k.photos+r.thumbs?plural(k.photos+r.thumbs,"photo")+" saved":r.n===0?"No photo needed for 0":"All boxes of this size in one photo, label facing you"}</span></div>`:""}</div>`;}).join("")}</section>`).join("");
+  rkFoot();
+}
+function rkFoot(){
+  const left=task.recheck.filter(k=>!rkFull(k)).length;
+  $("#footmsg").textContent=left?plural(left,"size")+" left":"Ready to send"; const b=$("#footbtn"); b.textContent="Send"; b.disabled=busy||left>0;
+}
+const lineOf = el => { const v=el.closest("[data-line]")?.dataset.line; return v && task.recheck.find(k=>k.sku+"|"+k.size===v); };
+function recheckCode(raw,f,src){
+  const k=f&&task.recheck.find(k=>k.sku===f[0]&&k.size===f[1]);
+  if(!k){ beep(false); return say(f?`${f[0]} size ${f[1]} already matches. No need to count it.`:raw+" is not in this check.",false); }
+  const r=rkOf(k); r.n=(r.n??0)+1; r.scans++; saveDraft(); flash(k.sku+"|"+k.size); renderRecheck(); beep(true);
+  document.querySelector(".line.hit")?.scrollIntoView({block:"center"}); say(`${k.sku}, size ${k.size}: ${r.n}`,true);
+}
+async function shrink(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const im=new Image(); im.src=url; await im.decode();
+    const s=Math.min(1,1280/Math.max(im.naturalWidth,im.naturalHeight)), c=document.createElement("canvas");
+    c.width=Math.round(im.naturalWidth*s); c.height=Math.round(im.naturalHeight*s); c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+    return [await new Promise(r=>c.toBlob(r,"image/jpeg",.72)), c.toDataURL("image/jpeg",.4)];
+  } finally { URL.revokeObjectURL(url); }
+}
+function takePhoto(k){
+  const i=document.createElement("input"); i.type="file"; i.accept="image/*"; i.setAttribute("capture","environment");
+  i.onchange=async()=>{
+    if(!i.files[0]) return; const id=task.id; say("Saving photo…");
+    try{
+      const [blob,thumb]=await shrink(i.files[0]);
+      await api.photo(id,k.sku,k.size,blob); if(task?.id!==id) return;
+      rkOf(k).thumbs++; (thumbs[id+k.sku+"|"+k.size]??=[]).push(thumb); saveDraft(); renderRecheck(); say("Photo saved for size "+k.size,true);
+    }catch(e){ beep(false); say(e instanceof Offline?"Photo not saved, no internet. Take it again when the internet is back.":"Photo not saved. "+explain(e),false); }
+  };
+  i.click();
+}
+async function sendRecheck(){
+  if(!await ask("Send the second count?","You cannot change it after sending.","Send")) return;
+  busy=true; rkFoot(); const id=task.id;
+  const lines=task.recheck.map(k=>{const r=rkOf(k);return {sku:k.sku,size:k.size,recount:r.n,scanned:Math.min(r.scans,r.n),sold:r.sold,reason:r.reason,note:r.note.trim()};});
+  try{ await api.recheck(id,lines,me.name); store.del(dkey()); busy=false; await openTask(id); }
+  catch(e){ busy=false; rkFoot(); beep(false); say(explain(e),false); if(e.message==="LOGIN") showLogin(explain(e)); }
+}
+
+/* ---------- result ---------- */
+function renderResult(){
+  shell("Result", sub(), {back:true});
+  if(task.status==="submitted"){ $("#view").innerHTML=`<div class="box"><h2>Count sent</h2><p style="margin:8px 0 16px">The system is still loading yesterday's stock. Check again in about 15 minutes to see if any size must be counted again.</p><button class="main" data-reopen>Check again</button></div>`; return; }
+  const res=(task.result||[]).map(r=>({...r,diff:(r.final??r.first)+(r.sold||0)-r.system})), bad=res.filter(r=>r.diff);
+  $("#view").innerHTML=`<div class="box"><h2>${bad.length?plural(bad.length,"size")+" still different":"Everything matches"}</h2><p class="muted" style="margin-top:6px">${bad.length?"The office has your count, reasons and photos.":"Thank you, nothing more to do."}</p>
+   ${bad.length?`<div class="scrollx"><table><tr><th>Style</th><th class="r">Count</th><th class="r">System</th><th class="r">Diff</th></tr>${bad.map(r=>`<tr><td style="white-space:nowrap">${esc(r.sku)}<br><span class="small muted">Size ${esc(r.size)}</span></td><td class="r">${r.final??r.first}${r.sold?`<br><span class="small muted">+${r.sold} sold</span>`:""}</td><td class="r">${r.system}</td><td class="r"><b>${r.diff>0?"+":""}${r.diff}</b></td></tr>`).join("")}</table></div>`:""}
+   ${practice?`<button class="main" style="margin-top:16px" data-restart>Practice again</button>`:""}</div>`;
+}
+
+/* ---------- scanner, typing, camera ---------- */
+const box=$("#code"); let t0=0, tn=0, idle=0, lastCode="", lastAt=0;
+function focusScan(){ if((page==="count"||page==="recheck")&&!$("#dlg").open) box.focus({preventScroll:true}); }
+function commit(forced){
+  clearTimeout(idle); const v=box.value; box.value=""; if(!v.trim()) return;
+  const gap=v.length>1?(tn-t0)/(v.length-1):999, now=performance.now();
+  const typed = box.inputMode==="numeric" || gap>90;
+  if(!typed && v===lastCode && now-lastAt<250) return;      // scanner fired twice for one press
+  lastCode=v; lastAt=now; onCode(v, typed?"typed":"scan");
+}
+box.addEventListener("input",()=>{
+  const now=performance.now(); if(box.value.length<=1) t0=now; tn=now; clearTimeout(idle);
+  // some scanners do not send Enter at the end
+  if(box.value.length>=11 && (tn-t0)/box.value.length<45) idle=setTimeout(commit,180);
+});
+box.addEventListener("keydown",e=>{ if(e.key==="Enter"||(e.key==="Tab"&&box.value)){ e.preventDefault(); commit(); } });
+document.addEventListener("keydown",e=>{
+  if((page!=="count"&&page!=="recheck")||e.ctrlKey||e.metaKey||e.altKey||$("#dlg").open) return;
+  if(e.key.length!==1||e.key===" "||e.target.closest?.("input,select,textarea")) return;
+  box.value=""; box.focus({preventScroll:true});           // the key then lands in the scan box
+});
+$("#keys").onclick=()=>{ const on=box.inputMode!=="numeric"; box.inputMode=on?"numeric":"none"; box.placeholder=on?"Type the barcode, then Enter":"Scan a box"; $("#keys").textContent=on?"Scan":"Type"; box.blur(); box.focus(); };
+let stream=null, camOn=false;
+if("BarcodeDetector" in window && navigator.mediaDevices) $("#cam").hidden=false;
+function stopCam(){ camOn=false; stream?.getTracks().forEach(t=>t.stop()); stream=null; $("#video").hidden=true; $("#cam").textContent="Camera"; }
+$("#cam").onclick=async()=>{
+  if(camOn) return stopCam();
+  try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}}); }
+  catch{ return say("Cannot open the camera. Allow the camera for this page.",false); }
+  const v=$("#video"); v.srcObject=stream; v.hidden=false; await v.play(); camOn=true; $("#cam").textContent="Stop";
+  const det=new BarcodeDetector({formats:["upc_a","ean_13","code_128"]}); let seen="", at=0;
+  while(camOn){
+    try{ const c=(await det.detect(v))[0]?.rawValue, now=Date.now(); if(c){ if(c!==seen||now-at>2000){ onCode(c,"camera"); at=now; } seen=c; if(c) at=Math.max(at,now-1200); } }catch{}
+    await new Promise(r=>setTimeout(r,200));
+  }
+};
+
+/* ---------- clicks ---------- */
+$("#back").onclick=()=>{ if(!busy) showHome(); };
+$("#logout").onclick=()=>{ if(practice){ practice=false; api=live; me=store.get("st_me")||{store:"",name:""}; return showLogin(); } live.auth=null; store.del("st_auth"); store.del("st_list"); showLogin(); };
+$("#footbtn").onclick=()=>page==="count"?sendCount():sendRecheck();
+$("#view").addEventListener("click",async e=>{
+  const b=e.target.closest("button"); if(!b||busy) return; const d=b.dataset;
+  if(d.open) return openTask(d.open);
+  if("refresh" in d) return showHome();
+  if("reopen" in d) return openTask(task.id);
+  if("restart" in d){ demo.reset(); return showHome(); }
+  if(page==="count"){
+    if(d.sku){ cur=d.sku; noBarcode=false; renderCount(); if(innerWidth<860) scrollTo(0,0); }
+    else if("done" in d) await finishSku();
+    else if("again" in d){ if(!await ask("Count "+cur+" again?","The old count of this style is cleared and you start from 0.","Start again")) return; draft.sku[cur]={log:[],done:false,synced:false}; saveDraft(); renderCount(); say("Start counting "+cur+" again"); }
+    else if("undo" in d){ const x=entry(cur).log.pop(); saveDraft(); renderCount(); if(x) say("Removed one of size "+x[1]); }
+    else if("nobar" in d){ noBarcode=!noBarcode; renderCount(); }
+    else if(d.plus){ entry(cur).log.push([Date.now(),d.plus,"manual"]); saveDraft(); renderCount(); }
+    else if(d.minus){ const l=entry(cur).log; for(let i=l.length-1;i>=0;i--) if(l[i][1]===d.minus){ l.splice(i,1); break; } saveDraft(); renderCount(); }
+    focusScan();
+  } else if(page==="recheck"){
+    const k=lineOf(b); if(!k) return;
+    if(d.rk){ const r=rkOf(k); r.n=Math.max(0,(r.n??0)+(+d.rk)); saveDraft(); renderRecheck(); }
+    else if("photo" in d) takePhoto(k);
+  }
+});
+$("#view").addEventListener("change",e=>{
+  if(page!=="recheck") return; const k=lineOf(e.target), f=e.target.dataset.f; if(!k||!f) return;
+  const r=rkOf(k), v=e.target.value;
+  if(f==="n"||f==="sold"){ const n=v.trim()===""?null:/^\d{1,3}$/.test(v.trim())?+v:NaN; if(Number.isNaN(n)){ e.target.value=f==="n"?r.n??"":r.sold||""; return say("Numbers only, please.",false); } r[f]=f==="sold"?n||0:n; }
+  else r[f]=v;
+  saveDraft(); setTimeout(renderRecheckKeepFocus,0);
+});
+function renderRecheckKeepFocus(){ if(page!=="recheck") return; const id=document.activeElement?.id, y=scrollY; renderRecheck(); if(id&&id!=="code") document.getElementById(id)?.focus({preventScroll:true}); scrollTo(0,y); }
+$("#view").addEventListener("input",e=>{ if(page==="recheck"&&e.target.dataset.f==="note"){ const k=lineOf(e.target); rkOf(k).note=e.target.value; saveDraft(); rkFoot(); } });
+
+const wanted=(new URLSearchParams(location.search).get("store")||"").toUpperCase();
+live.auth && CFG.key && (!wanted||wanted===me.store) ? showHome() : showLogin();
+</script>
+</body>
+</html>
