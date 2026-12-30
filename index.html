@@ -82,6 +82,7 @@ video{width:100%;max-height:240px;object-fit:cover;border-radius:6px;margin-top:
 .size.hit{background:var(--hit)}
 .pm{display:flex;gap:6px;margin-top:6px}
 .pm button{flex:1;min-height:40px;padding:0;font-size:20px}
+.size input{width:100%;min-width:0;margin-top:2px;padding:4px;text-align:center;font-size:24px;font-weight:700}
 .acts{display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px}
 .acts .main{flex:1 1 100%;min-height:54px;font-size:18px}
 .acts button{flex:1 1 auto}
@@ -368,7 +369,7 @@ async function openTask(id){
   }
   task.skus={};
   for(const [sku,size,descr,photo] of task.items){ (task.skus[sku]??={descr,photo,sizes:new Set()}).sizes.add(size); }
-  codes=new Map(); for(const [b,sku,size] of task.barcodes) codes.set(normCode(b),[sku,size]);
+  codes=new Map(); for(const [b,sku,size] of task.barcodes){ codes.set(normCode(b),[sku,size]); if(task.skus[sku]) task.skus[sku].coded=true; }
   draft=(!practice && store.get(dkey())) || {sku:{},unlisted:{},rk:{}};
   if(task.status==="open"){
     // styles finished on another device
@@ -402,17 +403,31 @@ function renderCount(){
   shell("Count stock", sub(), {back:true,scan:true,foot:true});
   let h="";
   if(cur){
-    const t=task.skus[cur], c=countsOf(cur), dn=draft.sku[cur]?.done;
+    const t=task.skus[cur], c=countsOf(cur), dn=draft.sku[cur]?.done, key=!dn&&(noBarcode||!t.coded);
     const sizes=[...new Set([...t.sizes,...Object.keys(c)])].sort(sizeCmp);
     h=`<section class="box label"><div class="label-top">${img(cur,"pic")}<div><h2>${esc(cur)}</h2><p class="muted small">${esc(t.descr)}</p></div><div class="total"><b>${sum(c)}</b><span class="small muted">counted</span></div></div>
-      <div class="sizes">${sizes.map(z=>`<div class="size${c[z]?" has":""}${hit===cur+"|"+z?" hit":""}"><span>Size ${esc(z)}</span><b>${c[z]||0}</b>${noBarcode&&!dn?`<div class="pm"><button data-minus="${esc(z)}" aria-label="Remove one, size ${esc(z)}">−</button><button data-plus="${esc(z)}" aria-label="Add one, size ${esc(z)}">+</button></div>`:""}</div>`).join("")}</div>
+      <div class="sizes">${sizes.map(z=>`<div class="size${c[z]?" has":""}${hit===cur+"|"+z?" hit":""}"><span>Size ${esc(z)}</span>${key?`<input data-qty="${esc(z)}" inputmode="numeric" autocomplete="off" placeholder="0" value="${c[z]||""}" aria-label="Quantity, size ${esc(z)}">`:`<b>${c[z]||0}</b>`}${key?`<div class="pm"><button data-minus="${esc(z)}" aria-label="Remove one, size ${esc(z)}">−</button><button data-plus="${esc(z)}" aria-label="Add one, size ${esc(z)}">+</button></div>`:""}</div>`).join("")}</div>
       <div class="acts">${dn?`<button data-again>Count this style again</button>`:
-        `<button class="main" data-done>Done with this style</button><button data-undo ${draft.sku[cur]?.log.length?"":"disabled"}>Undo last scan</button><button data-nobar aria-pressed="${noBarcode}">${noBarcode?"Hide + and −":"Box has no barcode"}</button>`}</div></section>`;
+        `<button class="main" data-done>Done with this style</button>${t.coded?`<button data-undo ${draft.sku[cur]?.log.length?"":"disabled"}>Undo last scan</button><button data-nobar aria-pressed="${noBarcode}">${noBarcode?"Back to scan only":"Box has no barcode"}</button>`:`<p class="muted small">No barcode for this item. Type the quantity.</p>`}`}</div></section>`;
   } else h=`<section class="box"><h2 style="font-size:20px">All styles are done</h2><p class="muted" style="margin-top:6px">Send the count with the button below. To change a style, tap it in the list.</p></section>`;
   const row=s=>{const m=draft.sku[s],n=sum(countsOf(s));return `<li><button class="${m?.done?"done":""}" data-sku="${esc(s)}" aria-current="${s===cur}">${img(s)}<span>${esc(s)}<span class="state">${m?.done?(m.synced?"Done"+(m.by&&m.by!==me.name?" by "+esc(m.by):""):"Done, waiting for internet"):m?.log.length?"Counting":"Not counted yet"}</span></span><span class="n">${m?.done||n?n:""}</span></button></li>`;};
   $("#view").innerHTML=`<div class="cols"><div>${h}</div><section class="box" style="padding:0;overflow:hidden"><ul class="list">${left.map(row).join("")}${fin.map(row).join("")}</ul></section></div>`;
   $("#footmsg").textContent = left.length?plural(left.length,"style")+" left": wait?plural(wait,"style")+" waiting for internet":"All "+all.length+" styles done";
   const b=$("#footbtn"); b.textContent="Send count"; b.disabled=busy||left.length>0;
+}
+// typed quantity: update the numbers in place, so the button tapped next still works
+function setQty(el){
+  const z=el.dataset.qty, v=el.value.trim(), old=countsOf(cur)[z]||0;
+  if(/^\d{8,14}$/.test(v)){ el.value=old||""; onCode(v,"scan"); return; }      // scanned while in the quantity box
+  if(v&&!/^\d{1,4}$/.test(v)){ el.value=old||""; beep(false); return say("Numbers only, please.",false); }
+  const n=+v||0, l=entry(cur).log;
+  for(let i=old;i<n;i++) l.push([Date.now(),z,"manual"]);
+  for(let i=l.length-1,k=old-n;i>=0&&k>0;i--) if(l[i][1]===z){ l.splice(i,1); k--; }
+  saveDraft(); el.value=n||""; el.closest(".size").classList.toggle("has",n>0);
+  const t=sum(countsOf(cur)); $(".total b").textContent=t;
+  const row=[...document.querySelectorAll("[data-sku]")].find(b=>b.dataset.sku===cur); if(row) row.querySelector(".n").textContent=t||"";
+  const u=$("[data-undo]"); if(u) u.disabled=!l.length;
+  say(`${cur}, size ${z}: ${n}`,true);
 }
 function flash(k){ hit=k; clearTimeout(hitTimer); hitTimer=setTimeout(()=>{hit=null; document.querySelectorAll(".hit").forEach(e=>e.classList.remove("hit"));},1200); }
 
@@ -456,7 +471,7 @@ async function flush(){
   }catch(e){
     if(!(e instanceof Offline)&&task?.id===id){ flushing=false; if(e.message==="LOGIN") return showLogin(explain(e)); say(explain(e),false); return; }
   }
-  flushing=false; if(page==="count"&&task?.id===id&&!busy) renderCount();
+  flushing=false; if(page==="count"&&task?.id===id&&!busy&&!document.activeElement?.dataset?.qty) renderCount();
 }
 addEventListener("online",flush); setInterval(()=>{ if(page==="count"&&Object.values(draft?.sku||{}).some(m=>m.done&&!m.synced)) flush(); },15000);
 
@@ -614,14 +629,20 @@ $("#view").addEventListener("click",async e=>{
     else if("photo" in d) takePhoto(k);
   }
 });
+$("#view").addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.dataset.qty){ e.preventDefault(); const q=[...document.querySelectorAll("[data-qty]")], nx=q[q.indexOf(e.target)+1]; e.target.blur(); nx&&nx.isConnected?nx.focus():focusScan(); } });
+$("#view").addEventListener("focusin",e=>{ if(e.target.dataset.qty) e.target.select(); });
 $("#view").addEventListener("change",e=>{
+  if(page==="count"&&e.target.dataset.qty) return setQty(e.target);
   if(page!=="recheck") return; const k=lineOf(e.target), f=e.target.dataset.f; if(!k||!f) return;
   const r=rkOf(k), v=e.target.value;
-  if(f==="n"||f==="sold"){ const n=v.trim()===""?null:/^\d{1,3}$/.test(v.trim())?+v:NaN; if(Number.isNaN(n)){ e.target.value=f==="n"?r.n??"":r.sold||""; return say("Numbers only, please.",false); } r[f]=f==="sold"?n||0:n; }
+  if(f==="n"||f==="sold"){ const n=v.trim()===""?null:/^\d{1,4}$/.test(v.trim())?+v:NaN; if(Number.isNaN(n)){ e.target.value=f==="n"?r.n??"":r.sold||""; return say("Numbers only, please.",false); } r[f]=f==="sold"?n||0:n; }
   else r[f]=v;
   saveDraft(); setTimeout(renderRecheckKeepFocus,0);
 });
-function renderRecheckKeepFocus(){ if(page!=="recheck") return; const id=document.activeElement?.id, y=scrollY; renderRecheck(); if(id&&id!=="code") document.getElementById(id)?.focus({preventScroll:true}); scrollTo(0,y); }
+let pressing=false, upT=0;                                        // do not redraw between press and release, or that tap is lost
+document.addEventListener("pointerdown",()=>{ clearTimeout(upT); pressing=true; },true);
+for(const n of ["pointerup","pointercancel"]) document.addEventListener(n,()=>{ upT=setTimeout(()=>pressing=false,60); },true);
+function renderRecheckKeepFocus(){ if(page!=="recheck") return; if(pressing) return void setTimeout(renderRecheckKeepFocus,80); if(document.activeElement?.tagName==="SELECT") return; const id=document.activeElement?.id, y=scrollY; renderRecheck(); if(id&&id!=="code") document.getElementById(id)?.focus({preventScroll:true}); scrollTo(0,y); }
 $("#view").addEventListener("input",e=>{ if(page==="recheck"&&e.target.dataset.f==="note"){ const k=lineOf(e.target); rkOf(k).note=e.target.value; saveDraft(); rkFoot(); } });
 
 const wanted=(new URLSearchParams(location.search).get("store")||"").toUpperCase();
