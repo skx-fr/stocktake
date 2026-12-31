@@ -490,7 +490,8 @@ async function sendCount(){
 /* ---------- count again ---------- */
 const rkOf = k => draft.rk[k.sku+"|"+k.size] ??= {n:null,scans:0,sold:0,reason:"",note:"",thumbs:0};
 const needPhoto = (k,r) => task.skus[k.sku]?.photo && r.n>0 && !(k.photos+r.thumbs);
-const rkFull = k => { const r=rkOf(k); return r.n!==null && r.reason && (r.reason!=="Other"||r.note.trim()) && !needPhoto(k,r); };
+const rkMissing = k => { const r=rkOf(k); return r.n===null?"count now":!r.reason?"choose a reason":r.reason==="Other"&&!r.note.trim()?"write a note":needPhoto(k,r)?"take a photo":""; };
+const rkFull = k => !rkMissing(k);
 const thumbs = {};
 function renderRecheck(){
   shell("Count again", sub(), {back:true,scan:true,foot:true});
@@ -507,8 +508,9 @@ function renderRecheck(){
   rkFoot();
 }
 function rkFoot(){
-  const left=task.recheck.filter(k=>!rkFull(k)).length;
-  $("#footmsg").textContent=left?plural(left,"size")+" left":"Ready to send"; const b=$("#footbtn"); b.textContent="Send"; b.disabled=busy||left>0;
+  const todo=task.recheck.filter(k=>!rkFull(k)).sort((a,b)=>a.sku<b.sku?-1:a.sku>b.sku?1:sizeCmp(a.size,b.size)), left=todo.length;
+  $("#footmsg").textContent=left?`${plural(left,"size")} left. ${todo[0].sku} size ${todo[0].size}: ${rkMissing(todo[0])}`:"Ready to send";
+  for(const el of document.querySelectorAll("[data-line]")){ const k=lineOf(el); if(k) el.classList.toggle("full",rkFull(k)); } const b=$("#footbtn"); b.textContent="Send"; b.disabled=busy||left>0;
 }
 const lineOf = el => { const v=el.closest("[data-line]")?.dataset.line; return v && task.recheck.find(k=>k.sku+"|"+k.size===v); };
 function recheckCode(raw,f,src){
@@ -637,12 +639,12 @@ $("#view").addEventListener("change",e=>{
   const r=rkOf(k), v=e.target.value;
   if(f==="n"||f==="sold"){ const n=v.trim()===""?null:/^\d{1,4}$/.test(v.trim())?+v:NaN; if(Number.isNaN(n)){ e.target.value=f==="n"?r.n??"":r.sold||""; return say("Numbers only, please.",false); } r[f]=f==="sold"?n||0:n; }
   else r[f]=v;
-  saveDraft(); setTimeout(renderRecheckKeepFocus,0);
+  saveDraft(); rkFoot(); setTimeout(renderRecheckKeepFocus,0,f==="reason");
 });
 let pressing=false, upT=0;                                        // do not redraw between press and release, or that tap is lost
 document.addEventListener("pointerdown",()=>{ clearTimeout(upT); pressing=true; },true);
 for(const n of ["pointerup","pointercancel"]) document.addEventListener(n,()=>{ upT=setTimeout(()=>pressing=false,60); },true);
-function renderRecheckKeepFocus(){ if(page!=="recheck") return; if(pressing) return void setTimeout(renderRecheckKeepFocus,80); if(document.activeElement?.tagName==="SELECT") return; const id=document.activeElement?.id, y=scrollY; renderRecheck(); if(id&&id!=="code") document.getElementById(id)?.focus({preventScroll:true}); scrollTo(0,y); }
+function renderRecheckKeepFocus(chosen){ if(page!=="recheck") return; if(pressing) return void setTimeout(renderRecheckKeepFocus,80,chosen); if(!chosen&&document.activeElement?.tagName==="SELECT") return; const id=document.activeElement?.id, y=scrollY; renderRecheck(); if(id&&id!=="code") document.getElementById(id)?.focus({preventScroll:true}); scrollTo(0,y); }
 $("#view").addEventListener("input",e=>{ if(page==="recheck"&&e.target.dataset.f==="note"){ const k=lineOf(e.target); rkOf(k).note=e.target.value; saveDraft(); rkFoot(); } });
 
 const wanted=(new URLSearchParams(location.search).get("store")||"").toUpperCase();
