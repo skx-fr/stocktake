@@ -206,7 +206,10 @@ const live = {
   refreshing:null,
   async call(path, opt){
     let r = await this.raw(path, opt);
-    if(r.status===401 || r.status===403){
+    // the photo storage answers 400 (not 401) when the login has expired
+    let expired = r.status===401 || r.status===403;
+    if(r.status===400){ const j = await r.clone().json().catch(()=>({})); expired = /\bexp\b|jwt|expired/i.test((j.message||"")+" "+(j.error||"")); }
+    if(expired){
       const latest = store.get("st_auth");           // another tab may have refreshed already
       if(latest && latest.access_token !== this.auth?.access_token) this.auth = latest;
       else {
