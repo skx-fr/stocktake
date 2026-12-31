@@ -108,6 +108,10 @@ video{width:100%;max-height:240px;object-fit:cover;border-radius:6px;margin-top:
 .line{padding:14px 16px;border-bottom:1px solid var(--line)}
 .line:last-child{border-bottom:0}
 .line.hit{background:#fff7d1}
+.pics{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px}.pics:empty{display:none}
+.ph{position:relative;width:84px;height:84px;border:1px solid var(--line);border-radius:6px;display:grid;place-items:center;font-size:13px;color:var(--soft)}.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:6px;display:block}
+.ph button{position:absolute;top:-8px;right:-8px;width:34px;height:34px;min-height:0;padding:0;border-radius:50%;background:var(--bad);border-color:#fff;color:#fff;font-size:20px;line-height:1}
+.star{color:#c62828;font-weight:700}
 .line.full{box-shadow:inset 5px 0 0 var(--ok)}
 .line h3{margin:0;font-size:18px;display:flex;justify-content:space-between;gap:10px}
 .grid{display:grid;gap:0 14px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
@@ -227,8 +231,10 @@ const live = {
     const safe = (sku+"_"+size).replace(/[^A-Za-z0-9_-]/g,"_");
     const path = `${me.store}/${id}/${safe}_${Date.now()}.jpg`;
     await this.call("/storage/v1/object/variance-photos/" + path, {method:"POST", headers:{"Content-Type":"image/jpeg"}, body:blob});
-    await this.rpc("st_add_photo",{p_id:id,p_sku:sku,p_size:size,p_path:path});
+    await this.rpc("st_add_photo",{p_id:id,p_sku:sku,p_size:size,p_path:path}); return path;
   },
+  photos(id){ return this.rpc("st_photos",{p_id:id}); },
+  removePhoto(id,path){ return this.rpc("st_remove_photo",{p_id:id,p_path:path}); },
   recheck(id,lines,by){ return this.rpc("st_submit_recheck",{p_id:id,p_lines:lines,p_by:by}); }
 };
 
@@ -236,7 +242,7 @@ const live = {
 const demo = (() => {
   const S = [{"sku": "104512-BKW", "descr": "WOMEN SPORT ACTIVE - BLACK WHITE", "photo": true, "sizes": [["5", "198376898120", 1], ["6", "198376898144", 2], ["7", "198376898168", 3], ["8", "198376898182", 2], ["9", "198376898205", 1], ["10", "198376898229", 0]]}, {"sku": "220553-BLK", "descr": "MEN PERFORMANCE - BLACK", "photo": true, "sizes": [["7", "199025819466", 1], ["8", "199025819480", 2], ["9", "199025819503", 3], ["10", "199025819527", 2], ["11", "199025819541", 1], ["12", "199025819565", 0]]}, {"sku": "243160-CHAR", "descr": "MEN FOAMIES - CHARCOAL", "photo": true, "sizes": [["7", "195969563656", 1], ["8", "195969563663", 2], ["9", "195969563670", 3], ["10", "195969563694", 2], ["11", "195969563717", 1], ["12", "195969563731", 0]]}];
   let st, done, counts, rk, photos;
-  const reset = () => { st="open"; done={}; counts={}; rk=[]; photos={}; };
+  const reset = () => { st="open"; done={}; counts={}; rk=[]; photos=[]; };
   reset();
   const items = S.flatMap(s => s.sizes.map(z => [s.sku,z[0],s.descr,s.photo]));
   const qty = (sku,size) => { const x=S.find(s=>s.sku===sku).sizes.find(z=>z[0]===size); return x?x[2]:0; };
@@ -247,7 +253,7 @@ const demo = (() => {
     async list(){ return [{...head(),skus:S.length,done:Object.keys(done).length,recheck:rk.length}]; },
     async open(){
       const r={...head(),items,barcodes:S.flatMap(s=>s.sizes.map(z=>[z[1],s.sku,z[0]])),done};
-      if(st==="recheck") r.recheck=rk.map(k=>({sku:k.sku,size:k.size,first:k.first,photos:photos[k.sku+"|"+k.size]||0}));
+      if(st==="recheck") r.recheck=rk.map(k=>({sku:k.sku,size:k.size,first:k.first,photos:photos.filter(f=>f.sku===k.sku&&f.size===k.size).length}));
       if(st==="done") r.result=rk.map(k=>({...k,system:qty(k.sku,k.size)}));
       return structuredClone(r);
     },
@@ -257,7 +263,9 @@ const demo = (() => {
       for(const [sku,size] of items){ const n=counts[sku]?.[size]||0; if(n!==qty(sku,size)) rk.push({sku,size,first:n}); }
       return st = rk.length?"recheck":"done";
     },
-    async photo(id,sku,size){ const k=sku+"|"+size; photos[k]=(photos[k]||0)+1; },
+    async photo(id,sku,size){ const path="p"+Math.random(); photos.push({sku,size,path}); return path; },
+    async photos(){ return structuredClone(photos); },
+    async removePhoto(id,path){ photos=photos.filter(f=>f.path!==path); },
     async recheck(id,lines){ for(const l of lines){ const k=rk.find(k=>k.sku===l.sku&&k.size===l.size); Object.assign(k,{final:l.recount,sold:l.sold,reason:l.reason}); } st="done"; }
   };
 })();
@@ -295,6 +303,7 @@ function explain(e){
   if(m==="LOGIN") return "Please log in again. Your count is still saved on this device.";
   if(m.startsWith("WRONG_STATUS")) return "This check was already sent from another device. Go back and open it again.";
   if(m.startsWith("NOT_ALL_DONE")) return "Some styles are not marked Done yet.";
+  if(m==="NOT_PHOTO") return "This file cannot be opened as a photo. Choose another one.";
   if(m.startsWith("PHOTO_MISSING")) return "Some sizes still need a photo.";
   if(m.startsWith("INCOMPLETE")) return "Some sizes still need a count or a reason.";
   if(m.startsWith("NOT_FOUND")) return "This check was removed or replaced. Go back and open the new one.";
@@ -382,7 +391,7 @@ async function openTask(id){
     noBarcode=false; hit=null;
     cur=Object.keys(task.skus).sort().find(s=>!draft.sku[s]?.done)||null;
     say("Ready to scan"); page="count"; renderCount(); flush();
-  } else if(task.status==="recheck"){ say("Scan a box to count that size again"); page="recheck"; renderRecheck(); }
+  } else if(task.status==="recheck"){ await loadPics(id); say("Scan a box to count that size again"); page="recheck"; renderRecheck(); }
   else { page="result"; renderResult(); }
   window.scrollTo(0,0); focusScan();
 }
@@ -488,29 +497,40 @@ async function sendCount(){
 }
 
 /* ---------- count again ---------- */
-const rkOf = k => draft.rk[k.sku+"|"+k.size] ??= {n:null,scans:0,sold:0,reason:"",note:"",thumbs:0};
-const needPhoto = (k,r) => task.skus[k.sku]?.photo && r.n>0 && !(k.photos+r.thumbs);
-const rkMissing = k => { const r=rkOf(k); return r.n===null?"count now":!r.reason?"choose a reason":r.reason==="Other"&&!r.note.trim()?"write a note":needPhoto(k,r)?"take a photo":""; };
+const rkOf = k => draft.rk[k.sku+"|"+k.size] ??= {n:null,scans:0,sold:0,reason:"",note:""};
+const needPhoto = (k,r) => task.skus[k.sku]?.photo && r.n>0 && !k.pics.length;
+const rkNeeds = k => { const r=rkOf(k); return {n:r.n===null, reason:!r.reason, note:r.reason==="Other"&&!r.note.trim(), photo:!!needPhoto(k,r)}; };
+const NEED_TEXT = {n:"count now",reason:"choose a reason",note:"write a note",photo:"add a photo"};
+const rkMissing = k => { const m=rkNeeds(k), f=Object.keys(m).find(x=>m[x]); return f?NEED_TEXT[f]:""; };
 const rkFull = k => !rkMissing(k);
-const thumbs = {};
+const star = f => `<span class="star" data-star="${f}" hidden> *</span>`;
+// photos already on the server; draft.th keeps small previews on this device
+async function loadPics(id){
+  let list=null; try{ list=await api.photos(id); }catch{}
+  for(const k of task.recheck){
+    const mine=f=>f.sku===k.sku&&f.size===k.size;
+    k.pics=(list||Object.entries(draft.th||{}).map(([path,t])=>({path,sku:t.sku,size:t.size}))).filter(mine).map(f=>({path:f.path}));
+    if(!list) while(k.pics.length<k.photos) k.pics.push({path:null});
+  }
+}
 function renderRecheck(){
   shell("Count again", sub(), {back:true,scan:true,foot:true});
   const by={}; for(const k of task.recheck) (by[k.sku]??=[]).push(k);
-  $("#view").innerHTML=`<p>These sizes do not match the system. Count <b>all</b> boxes of each size again, in the store and in the back room.</p>`+
+  $("#view").innerHTML=`<p>These sizes do not match the system. Count <b>all</b> boxes of each size again, in the store and in the back room.</p><p class="small"><span class="star">*</span> Must fill in before you can send.</p>`+
   Object.keys(by).sort().map(sku=>`<section class="box label rk"><div class="label-top">${img(sku,"pic")}<div><h2>${esc(sku)}</h2><p class="muted small">${esc(task.skus[sku]?.descr)}</p></div></div>
    ${by[sku].sort((a,b)=>sizeCmp(a.size,b.size)).map(k=>{const r=rkOf(k),id=esc(sku+"|"+k.size),u=id.replace(/[^A-Za-z0-9]/g,"_");
     return `<div class="line${hit===sku+"|"+k.size?" hit":""}${rkFull(k)?" full":""}" data-line="${id}"><h3><span>Size ${esc(k.size)}</span><span class="muted small">First count: ${k.first}</span></h3>
-     <div class="grid"><div><label for="n${u}">Count now</label><div class="step"><button data-rk="-1" aria-label="One less">−</button><input id="n${u}" data-f="n" inputmode="numeric" value="${r.n??""}" placeholder="Scan"><button data-rk="1" aria-label="One more">+</button></div></div>
+     <div class="grid"><div><label for="n${u}">Count now${star("n")}</label><div class="step"><button data-rk="-1" aria-label="One less">−</button><input id="n${u}" data-f="n" inputmode="numeric" value="${r.n??""}" placeholder="Scan"><button data-rk="1" aria-label="One more">+</button></div></div>
      <div><label for="s${u}">Sold today</label><input id="s${u}" data-f="sold" inputmode="numeric" value="${r.sold||""}" placeholder="0"></div>
-     <div><label for="r${u}">Reason</label><select id="r${u}" data-f="reason"><option value="">Choose</option>${REASONS.map(x=>`<option${x===r.reason?" selected":""}>${x}</option>`).join("")}</select></div></div>
-     <label for="t${u}">Note${r.reason==="Other"?"":" (optional)"}</label><input id="t${u}" data-f="note" value="${esc(r.note)}">
-     ${task.skus[sku]?.photo?`<div class="photos"><button data-photo>${k.photos+r.thumbs?"Add another photo":"Take photo"}</button>${(thumbs[task.id+sku+"|"+k.size]||[]).map(s=>`<img src="${s}" alt="Photo taken">`).join("")}<span class="small ${needPhoto(k,r)?"err":"muted"}" style="margin:0">${k.photos+r.thumbs?plural(k.photos+r.thumbs,"photo")+" saved":r.n===0?"No photo needed for 0":"All boxes of this size in one photo, label facing you"}</span></div>`:""}</div>`;}).join("")}</section>`).join("");
+     <div><label for="r${u}">Reason${star("reason")}</label><select id="r${u}" data-f="reason"><option value="">Choose</option>${REASONS.map(x=>`<option${x===r.reason?" selected":""}>${x}</option>`).join("")}</select></div></div>
+     <label for="t${u}">Note${r.reason==="Other"?"":" (optional)"}${star("note")}</label><input id="t${u}" data-f="note" value="${esc(r.note)}">
+     ${task.skus[sku]?.photo?`<label>Photo${r.n===0?" (not needed for 0)":""}${star("photo")}</label><div class="photos"><button data-photo="camera">Take photo</button><button data-photo="pick">Choose photo</button></div><div class="pics">${k.pics.map((f,i)=>{const t=draft.th?.[f.path]?.img;return `<span class="ph">${t?`<img src="${t}" alt="Photo ${i+1}">`:"Photo "+(i+1)}${f.path?`<button data-del="${i}" aria-label="Delete photo ${i+1}">×</button>`:""}</span>`;}).join("")}</div><p class="small muted" style="margin-top:8px">${k.pics.length?plural(k.pics.length,"photo")+" saved":"All boxes of this size in one photo, label facing you"}</p>`:""}</div>`;}).join("")}</section>`).join("");
   rkFoot();
 }
 function rkFoot(){
   const todo=task.recheck.filter(k=>!rkFull(k)).sort((a,b)=>a.sku<b.sku?-1:a.sku>b.sku?1:sizeCmp(a.size,b.size)), left=todo.length;
   $("#footmsg").textContent=left?`${plural(left,"size")} left. ${todo[0].sku} size ${todo[0].size}: ${rkMissing(todo[0])}`:"Ready to send";
-  for(const el of document.querySelectorAll("[data-line]")){ const k=lineOf(el); if(k) el.classList.toggle("full",rkFull(k)); } const b=$("#footbtn"); b.textContent="Send"; b.disabled=busy||left>0;
+  for(const el of document.querySelectorAll("[data-line]")){ const k=lineOf(el); if(!k) continue; el.classList.toggle("full",rkFull(k)); const m=rkNeeds(k); for(const x of el.querySelectorAll("[data-star]")) x.hidden=!m[x.dataset.star]; } const b=$("#footbtn"); b.textContent="Send"; b.disabled=busy||left>0;
 }
 const lineOf = el => { const v=el.closest("[data-line]")?.dataset.line; return v && task.recheck.find(k=>k.sku+"|"+k.size===v); };
 function recheckCode(raw,f,src){
@@ -523,22 +543,36 @@ async function shrink(file){
   const url=URL.createObjectURL(file);
   try{
     const im=new Image(); im.src=url; await im.decode();
-    const s=Math.min(1,1280/Math.max(im.naturalWidth,im.naturalHeight)), c=document.createElement("canvas");
-    c.width=Math.round(im.naturalWidth*s); c.height=Math.round(im.naturalHeight*s); c.getContext("2d").drawImage(im,0,0,c.width,c.height);
-    return [await new Promise(r=>c.toBlob(r,"image/jpeg",.72)), c.toDataURL("image/jpeg",.4)];
+    const draw=max=>{ const s=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)), c=document.createElement("canvas");
+      c.width=Math.max(1,Math.round(im.naturalWidth*s)); c.height=Math.max(1,Math.round(im.naturalHeight*s)); c.getContext("2d").drawImage(im,0,0,c.width,c.height); return c; };
+    return [await new Promise(r=>draw(1280).toBlob(r,"image/jpeg",.72)), draw(200).toDataURL("image/jpeg",.6)];
   } finally { URL.revokeObjectURL(url); }
 }
-function takePhoto(k){
-  const i=document.createElement("input"); i.type="file"; i.accept="image/*"; i.setAttribute("capture","environment");
+function takePhoto(k,how){
+  const i=document.createElement("input"); i.type="file"; i.accept="image/*";
+  if(how==="camera") i.setAttribute("capture","environment"); else i.multiple=true;
   i.onchange=async()=>{
-    if(!i.files[0]) return; const id=task.id; say("Saving photo…");
+    const files=[...i.files]; if(!files.length) return; const id=task.id;
     try{
-      const [blob,thumb]=await shrink(i.files[0]);
-      await api.photo(id,k.sku,k.size,blob); if(task?.id!==id) return;
-      rkOf(k).thumbs++; (thumbs[id+k.sku+"|"+k.size]??=[]).push(thumb); saveDraft(); renderRecheck(); say("Photo saved for size "+k.size,true);
-    }catch(e){ beep(false); say(e instanceof Offline?"Photo not saved, no internet. Take it again when the internet is back.":"Photo not saved. "+explain(e),false); }
+      for(const [x,file] of files.entries()){
+        say(files.length>1?`Saving photo ${x+1} of ${files.length}…`:"Saving photo…");
+        let out; try{ out=await shrink(file); }catch{ throw new Error("NOT_PHOTO"); }
+        const path=await api.photo(id,k.sku,k.size,out[0]); if(task?.id!==id||page!=="recheck") return;
+        const now=task.recheck.find(n=>n.sku===k.sku&&n.size===k.size); if(!now) return;
+        now.pics.push({path}); (draft.th??={})[path]={sku:k.sku,size:k.size,img:out[1]}; saveDraft(); renderRecheckKeepFocus(true);
+      }
+      say((files.length>1?files.length+" photos":"Photo")+" saved for size "+k.size,true);
+    }catch(e){ beep(false); say(e instanceof Offline?"Photo not saved, no internet. Add it again when the internet is back.":"Photo not saved. "+explain(e),false); }
   };
   i.click();
+}
+async function deletePhoto(k,i){
+  const f=k.pics[i], id=task.id; if(!f?.path) return;
+  if(!await ask("Delete this photo?",`${k.sku}, size ${k.size}`,"Delete photo")) return;
+  try{
+    await api.removePhoto(id,f.path); if(task?.id!==id||page!=="recheck") return;
+    k.pics=k.pics.filter(x=>x!==f); if(draft.th) delete draft.th[f.path]; saveDraft(); renderRecheckKeepFocus(true); say("Photo deleted for size "+k.size,true);
+  }catch(e){ beep(false); say(e instanceof Offline?"Photo not deleted, no internet. Try again when the internet is back.":"Photo not deleted. "+explain(e),false); }
 }
 async function sendRecheck(){
   if(!await ask("Send the second count?","You cannot change it after sending.","Send")) return;
@@ -628,7 +662,8 @@ $("#view").addEventListener("click",async e=>{
   } else if(page==="recheck"){
     const k=lineOf(b); if(!k) return;
     if(d.rk){ const r=rkOf(k); r.n=Math.max(0,(r.n??0)+(+d.rk)); saveDraft(); renderRecheck(); }
-    else if("photo" in d) takePhoto(k);
+    else if(d.photo) takePhoto(k,d.photo);
+    else if(d.del) await deletePhoto(k,+d.del);
   }
 });
 $("#view").addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.dataset.qty){ e.preventDefault(); const q=[...document.querySelectorAll("[data-qty]")], nx=q[q.indexOf(e.target)+1]; e.target.blur(); nx&&nx.isConnected?nx.focus():focusScan(); } });
